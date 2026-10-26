@@ -859,6 +859,59 @@ export class DatabaseSim {
     }, 150);
   }
 
+  // Kolom yang diketahui belum ada di tabel Supabase tertentu (agar tidak gagal berulang kali)
+  private missingColumnsByTable: Record<string, { cols: Set<string>; checkedAt: number }> = {};
+
+  private async upsertTableResilient(table: string, initialRows: any[]): Promise<void> {
+    if (!supabase || initialRows.length === 0) return;
+
+    const entry = this.missingColumnsByTable[table];
+    // Reset cache per tabel setiap 10 menit jika pengguna baru saja menjalankan SQL di Supabase
+    if (!entry || Date.now() - entry.checkedAt > 10 * 60 * 1000) {
+      this.missingColumnsByTable[table] = { cols: new Set<string>(), checkedAt: Date.now() };
+    }
+    const missingSet = this.missingColumnsByTable[table].cols;
+
+    const sanitizeRows = (rows: any[], missingCols: Set<string>) => {
+      if (missingCols.size === 0) return rows;
+      return rows.map(r => {
+        const copy: Record<string, unknown> = { ...r };
+        for (const col of missingCols) {
+          delete copy[col];
+        }
+        return copy;
+      });
+    };
+
+    let currentRows = sanitizeRows(initialRows, missingSet);
+    let maxRetries = 10;
+
+    while (maxRetries > 0) {
+      const { error } = await supabase.from(table).upsert(currentRows, { onConflict: 'id' });
+      if (!error) {
+        return;
+      }
+
+      // Deteksi error jika ada kolom yang belum ada di schema Supabase:
+      // Contoh: "Could not find the 'sosmed' column of 'kwartir_ranting' in the schema cache"
+      // Contoh: "column \"sosmed\" of relation \"kwartir_ranting\" does not exist"
+      const msg = error.message || '';
+      const match = msg.match(/Could not find the ['"]?([a-zA-Z0-9_]+)['"]? column/i)
+        || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? of relation/i)
+        || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? does not exist/i);
+
+      if (match && match[1]) {
+        const missingCol = match[1];
+        console.warn(`[Database] Kolom '${missingCol}' belum ada di schema tabel Supabase '${table}'. Menyimpan tanpa kolom '${missingCol}' agar perubahan data tetap berhasil.`);
+        missingSet.add(missingCol);
+        currentRows = sanitizeRows(currentRows, missingSet);
+        maxRetries--;
+      } else {
+        throw new Error(`${table} upsert: ${error.message}`);
+      }
+    }
+  }
+
   private async flushToSupabase(): Promise<string[]> {
     const errors: string[] = [];
     if (!supabase) return errors;
@@ -876,8 +929,7 @@ export class DatabaseSim {
         // Pengaman: baris ber-ID kembar dalam satu penyimpanan ditolak Postgres ("cannot affect row a second time"); ambil yang terakhir.
         const rows = [...new Map((this.state[table] as any[]).map(r => [r.id, r])).values()];
         if (rows.length > 0) {
-          const { error } = await supabase.from(table).upsert(rows, { onConflict: 'id' });
-          if (error) throw new Error(`${table} upsert: ${error.message}`);
+          await this.upsertTableResilient(table, rows);
         }
       } catch (e: any) {
         failed.add(table);
@@ -887,12 +939,12 @@ export class DatabaseSim {
 
     if (ktaDirty) {
       try {
-        const { error: ktaError } = await supabase.from('kta_config').upsert({
+        const ktaRows = [{
           id: 'kta_1',
           ...this.state.kta_config,
           updated_at: new Date().toISOString()
-        }, { onConflict: 'id' });
-        if (ktaError) throw new Error(`kta_config upsert: ${ktaError.message}`);
+        }];
+        await this.upsertTableResilient('kta_config', ktaRows);
         this.ktaHash = this.hashRows([this.state.kta_config]);
       } catch (e: any) {
         errors.push(e?.message || String(e));
