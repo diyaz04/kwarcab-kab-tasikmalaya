@@ -21,6 +21,7 @@ import Lt3Manager from './Lt3Manager';
 import RekapGudepList, { GolonganChips } from './RekapGudep';
 import { TINGKATAN_MAP, GOLONGAN_ORDER, normalizeTingkatan, isPelatihEligible, countPelatih, golonganLabel, PERAN_DEWASA, peranLabel, countJk, normalizeJenisKelamin, JK_LABEL, pelatihList } from '../utils/tingkatan';
 import { exportRekapTingkatanExcel, exportRekapTingkatanPDF } from '../utils/exportRekapTingkatan';
+import { exportRekapSemuaKwarranExcel, exportRekapSemuaKwarranPDF } from '../utils/exportRekapKwarran';
 import { fotoOrDefault, onFotoError } from '../utils/foto';
 import { sanitizeSosmed } from '../utils/sosmed';
 import { notify, confirmDialog } from '../utils/dialog';
@@ -284,6 +285,42 @@ export default function AdminPortal({
       });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Gagal membuka pratinjau cetak PDF.');
+    }
+  };
+
+  const handleExportKwarranExcel = async () => {
+    setExportBusy(true);
+    try {
+      await exportRekapSemuaKwarranExcel({
+        allKwarran,
+        anggotaList,
+        gudepList,
+        user,
+        ketuaNama: confKetuaKwarcabNama,
+        sekretarisNama: confSekretarisNama,
+        pusdatinNama: confKetuaPusdatinNama
+      });
+      setSuccessMsg('Rekapitulasi seluruh Kwartir Ranting (.xlsx) berhasil diunduh!');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal mengekspor rekap Kwarran ke Excel.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleExportKwarranPDF = () => {
+    try {
+      exportRekapSemuaKwarranPDF({
+        allKwarran,
+        anggotaList,
+        gudepList,
+        user,
+        ketuaNama: confKetuaKwarcabNama,
+        sekretarisNama: confSekretarisNama,
+        pusdatinNama: confKetuaPusdatinNama
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal membuka pratinjau cetak PDF rekap Kwarran.');
     }
   };
 
@@ -4235,25 +4272,48 @@ export default function AdminPortal({
             <div className="space-y-6 animate-fade-in">
               {formMode === 'list' ? (
                 <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-gray-600">Kwartir Ranting se-Kabupaten</span>
-                    {canManage('kwarran') && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-gray-600">
+                      Kwartir Ranting se-Kabupaten ({allKwarran.length} Kwarran)
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
-                        onClick={() => {
-                          setFormMode('add');
-                          setKwNama('');
-                          setKwKetua('');
-                          setKwMasaKhidmat('');
-                          setKwSekretaris('');
-                          setKwBendahara('');
-                          setKwStatus('aktif');
-                        }}
-                        className="flex items-center space-x-1 px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold uppercase transition"
+                        type="button"
+                        disabled={exportBusy}
+                        onClick={handleExportKwarranExcel}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-bold shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                        title="Unduh Rekapitulasi Seluruh 39 Kwarran dalam format Excel (.xlsx)"
                       >
-                        <Plus className="w-4 h-4 text-white" />
-                        <span>Tambah Kwarran</span>
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Unduh Excel (.xlsx)</span>
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={handleExportKwarranPDF}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 text-xs font-bold shadow-sm transition-all active:scale-95 cursor-pointer"
+                        title="Cetak atau simpan Rekapitulasi Seluruh 39 Kwarran dalam format PDF"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Cetak / PDF Rekap Kwarran</span>
+                      </button>
+                      {canManage('kwarran') && (
+                        <button
+                          onClick={() => {
+                            setFormMode('add');
+                            setKwNama('');
+                            setKwKetua('');
+                            setKwMasaKhidmat('');
+                            setKwSekretaris('');
+                            setKwBendahara('');
+                            setKwStatus('aktif');
+                          }}
+                          className="flex items-center space-x-1 px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold uppercase transition"
+                        >
+                          <Plus className="w-4 h-4 text-white" />
+                          <span>Tambah Kwarran</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
@@ -6933,6 +6993,67 @@ export default function AdminPortal({
                   )}
                 </div>
               </div>
+
+              {/* Bagian Rekapitulasi Semua Kwarran (Hanya untuk Kwarcab/Staff) */}
+              {(isKwarcabAdmin || isKwarcabStaff) && (
+                <div className="pt-4 border-t border-gray-200">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                    <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">
+                      Rekapitulasi Seluruh Kwartir Ranting (39 Kecamatan)
+                    </h4>
+                    <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded-full border border-blue-200">
+                      Tingkat Kwarcab
+                    </span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    {/* Card: Rekap Kwarran Excel */}
+                    <button
+                      type="button"
+                      disabled={exportBusy}
+                      onClick={handleExportKwarranExcel}
+                      className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50/50 to-white border-2 border-blue-300 hover:border-blue-600 text-left hover:shadow-md group transition-all duration-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                          <FileSpreadsheet className="w-5 h-5" />
+                        </div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-blue-800 bg-blue-100/90 px-2.5 py-1 rounded-lg">
+                          Excel .XLSX
+                        </span>
+                      </div>
+                      <h5 className="text-sm font-black text-blue-950 uppercase">
+                        Rekap 39 Kwarran (Excel)
+                      </h5>
+                      <p className="text-[11px] text-gray-600 mt-1.5 leading-relaxed">
+                        Unduh matriks rekapitulasi seluruh 39 Kwarran (jumlah Gudep, distribusi golongan, pelatih, L/P) dan sheet rincian pengurus.
+                      </p>
+                    </button>
+
+                    {/* Card: Rekap Kwarran PDF */}
+                    <button
+                      type="button"
+                      onClick={handleExportKwarranPDF}
+                      className="p-5 rounded-2xl bg-gradient-to-br from-teal-50 via-cyan-50/50 to-white border-2 border-teal-300 hover:border-teal-600 text-left hover:shadow-md group transition-all duration-200 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                          <Printer className="w-5 h-5" />
+                        </div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-teal-800 bg-teal-100/90 px-2.5 py-1 rounded-lg">
+                          PDF Landscape
+                        </span>
+                      </div>
+                      <h5 className="text-sm font-black text-teal-950 uppercase">
+                        Rekap 39 Kwarran (Cetak / PDF)
+                      </h5>
+                      <p className="text-[11px] text-gray-600 mt-1.5 leading-relaxed">
+                        Dokumen resmi A4 Landscape lengkap Kop Surat Kwarcab, tabel matriks 39 Kwarran, KPI kabupaten, dan pengesahan tanda tangan.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 text-center">
