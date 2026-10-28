@@ -3,7 +3,8 @@ import {
   Users, User, Compass, Calendar, BookOpen, Clock, ArrowUpRight, ArrowRight, Layers, MapPin, Award, Shield, 
   Trash2, Edit, Plus, Check, X, Bell, RefreshCw, CheckCircle2,
   AlertCircle, AlertTriangle, Key, Building, Eye, ChevronRight, FileText,
-  Download, Upload, Trophy, Printer, CreditCard, IdCard, Search, Menu, Globe, Sparkles, LogOut, Home, MoreHorizontal
+  Download, Upload, Trophy, Printer, CreditCard, IdCard, Search, Menu, Globe, Sparkles, LogOut, Home, MoreHorizontal,
+  FileSpreadsheet
 } from 'lucide-react';
 import { 
   User as UserType, UserRole, KwartirRanting, GugusDepan, SatuanKarya,
@@ -19,6 +20,7 @@ import ImportAnggotaModal from './ImportAnggotaModal';
 import Lt3Manager from './Lt3Manager';
 import RekapGudepList, { GolonganChips } from './RekapGudep';
 import { TINGKATAN_MAP, GOLONGAN_ORDER, normalizeTingkatan, isPelatihEligible, countPelatih, golonganLabel, PERAN_DEWASA, peranLabel, countJk, normalizeJenisKelamin, JK_LABEL, pelatihList } from '../utils/tingkatan';
+import { exportRekapTingkatanExcel, exportRekapTingkatanPDF } from '../utils/exportRekapTingkatan';
 import { fotoOrDefault, onFotoError } from '../utils/foto';
 import { sanitizeSosmed } from '../utils/sosmed';
 import { notify, confirmDialog } from '../utils/dialog';
@@ -245,6 +247,45 @@ export default function AdminPortal({
   // Export Data states
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFilterGolongan, setExportFilterGolongan] = useState<string>('all');
+  const [exportBusy, setExportBusy] = useState(false);
+
+  const handleExportRekapExcel = async (customFilter?: string) => {
+    setExportBusy(true);
+    try {
+      await exportRekapTingkatanExcel({
+        anggotaList,
+        allKwarran,
+        gudepList,
+        user,
+        filterGolongan: customFilter !== undefined ? customFilter : exportFilterGolongan,
+        ketuaNama: confKetuaKwarcabNama,
+        sekretarisNama: confSekretarisNama,
+        pusdatinNama: confKetuaPusdatinNama
+      });
+      setSuccessMsg('Rekapitulasi tingkatan anggota (.xlsx) berhasil diunduh!');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal mengekspor rekap Excel.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleExportRekapPDF = (customFilter?: string) => {
+    try {
+      exportRekapTingkatanPDF({
+        anggotaList,
+        allKwarran,
+        gudepList,
+        user,
+        filterGolongan: customFilter !== undefined ? customFilter : exportFilterGolongan,
+        ketuaNama: confKetuaKwarcabNama,
+        sekretarisNama: confSekretarisNama,
+        pusdatinNama: confKetuaPusdatinNama
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal membuka pratinjau cetak PDF.');
+    }
+  };
 
   const exportToExcel = () => {
     const filtered = exportFilterGolongan === 'all' 
@@ -3203,20 +3244,44 @@ export default function AdminPortal({
                   {anggotaViewMode === 'rekap_kwarran' && (
                     <div className="space-y-4">
                       <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 sm:p-5">
-                        <div className="mb-3">
-                          <h3 className="text-xs font-black uppercase tracking-wider text-gray-800">
-                            {user.role === 'gudep'
-                              ? `Statistik Gugus Depan ${gudepList[0]?.nama_pangkalan || ''}`.trim()
-                              : user.role === 'kwarran'
-                                ? `Statistik Kwartir Ranting ${ownKwarran?.nama_kecamatan || ''}`.trim()
-                                : 'Statistik Tingkatan Anggota'}
-                          </h3>
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Jumlah anggota per tingkatan di setiap golongan ({anggotaList.length} anggota{user.role === 'kwarran' ? ' di wilayah Anda' : user.role === 'gudep' ? ' di gugus depan Anda' : ''}).
-                          </p>
-                          {(user.role === 'gudep' || user.role === 'kwarran') && (
-                            <div className="mt-2.5"><GolonganChips anggota={anggotaList} /></div>
-                          )}
+                        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-xs font-black uppercase tracking-wider text-gray-800">
+                              {user.role === 'gudep'
+                                ? `Statistik Gugus Depan ${gudepList[0]?.nama_pangkalan || ''}`.trim()
+                                : user.role === 'kwarran'
+                                  ? `Statistik Kwartir Ranting ${ownKwarran?.nama_kecamatan || ''}`.trim()
+                                  : 'Statistik Tingkatan Anggota'}
+                            </h3>
+                            <p className="text-[11px] text-gray-500 mt-0.5">
+                              Jumlah anggota per tingkatan di setiap golongan ({anggotaList.length} anggota{user.role === 'kwarran' ? ' di wilayah Anda' : user.role === 'gudep' ? ' di gugus depan Anda' : ''}).
+                            </p>
+                            {(user.role === 'gudep' || user.role === 'kwarran') && (
+                              <div className="mt-2.5"><GolonganChips anggota={anggotaList} /></div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={exportBusy}
+                              onClick={() => handleExportRekapExcel('all')}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-[11px] font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                              title="Unduh Rekapitulasi Tingkatan dalam format Excel (.xlsx)"
+                            >
+                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>{exportBusy ? 'Mengunduh...' : 'Unduh Rekap Excel (.xlsx)'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleExportRekapPDF('all')}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 text-[11px] font-bold shadow-sm transition-all active:scale-95 cursor-pointer"
+                              title="Cetak atau simpan Rekapitulasi Tingkatan dalam format PDF"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Cetak / PDF Rekap</span>
+                            </button>
+                          </div>
                         </div>
                         <TingkatanStats anggota={anggotaList} />
                       </div>
@@ -6754,52 +6819,120 @@ export default function AdminPortal({
             </div>
 
             {/* Export Actions Cards Grid */}
-            <div className="grid md:grid-cols-3 gap-4">
-              
-              {/* Card 1: Excel CSV */}
-              <button
-                onClick={exportToExcel}
-                className="p-5 rounded-2xl bg-gradient-to-br from-purple-950/40 to-purple-900/10 border border-gray-200 hover:border-emerald-500/30 text-left hover:bg-emerald-950/20 group transition-all duration-300 cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-900/30 border border-emerald-500/20 flex items-center justify-center text-emerald-700 mb-4 group-hover:scale-110 transition-transform">
-                  <Download className="w-5 h-5" />
+            <div className="space-y-6">
+              {/* Bagian Rekapitulasi Tingkatan */}
+              <div>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                  <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">
+                    Rekapitulasi Anggota per Tingkatan (Statistik &amp; Jumlah L/P)
+                  </h4>
+                  <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                    Format Baru
+                  </span>
                 </div>
-                <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">Format Excel (CSV)</h4>
-                <p className="text-[10px] text-gray-500/80 mt-2 font-light leading-normal">
-                  Ekspor data lengkap (Nama, TTL, Alamat, Pangkalan, Saka) ke lembar kerja yang kompatibel dengan Microsoft Excel.
-                </p>
-              </button>
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  {/* Card: Rekap Excel (.xlsx) */}
+                  <button
+                    type="button"
+                    disabled={exportBusy}
+                    onClick={() => handleExportRekapExcel()}
+                    className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 via-green-50/50 to-white border-2 border-emerald-300 hover:border-emerald-600 text-left hover:shadow-md group transition-all duration-200 cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                        <FileSpreadsheet className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100/90 px-2.5 py-1 rounded-lg">
+                        Excel .XLSX Asli
+                      </span>
+                    </div>
+                    <h5 className="text-sm font-black text-emerald-950 uppercase">
+                      Rekap Tingkatan (Excel)
+                    </h5>
+                    <p className="text-[11px] text-gray-600 mt-1.5 leading-relaxed">
+                      Unduh tabel rekapitulasi jumlah anggota per tingkatan di setiap golongan (L/P, subtotal, persentase) dalam format Microsoft Excel asli, lengkap dengan sheet rekap wilayah.
+                    </p>
+                  </button>
 
-              {/* Card 2: PDF / Printable document */}
-              <button
-                onClick={exportToPDF}
-                className="p-5 rounded-2xl bg-gradient-to-br from-purple-950/40 to-purple-900/10 border border-gray-200 hover:border-green-200 text-left hover:bg-gray-900/20 group transition-all duration-300 cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-xl bg-green-800/30 border border-gray-200 flex items-center justify-center text-gray-400 mb-4 group-hover:scale-110 transition-transform">
-                  <Printer className="w-5 h-5" />
+                  {/* Card: Rekap PDF */}
+                  <button
+                    type="button"
+                    onClick={() => handleExportRekapPDF()}
+                    className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50 via-blue-50/50 to-white border-2 border-indigo-300 hover:border-indigo-600 text-left hover:shadow-md group transition-all duration-200 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                        <Printer className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-indigo-800 bg-indigo-100/90 px-2.5 py-1 rounded-lg">
+                        PDF Resmi A4
+                      </span>
+                    </div>
+                    <h5 className="text-sm font-black text-indigo-950 uppercase">
+                      Rekap Tingkatan (Cetak / PDF)
+                    </h5>
+                    <p className="text-[11px] text-gray-600 mt-1.5 leading-relaxed">
+                      Dokumen resmi A4 lengkap dengan Kop Surat Kwarcab, badge statistik, tabel rekap per tingkatan, rincian pelatih, dan kolom tanda tangan pengesahan.
+                    </p>
+                  </button>
                 </div>
-                <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">Laporan Cetak &amp; PDF</h4>
-                <p className="text-[10px] text-gray-500/80 mt-2 font-light leading-normal">
-                  Hasilkan berkas laporan resmi A4 lengkap dengan Kop Surat Kwarcab, tabel rapi, dan kolom pengesahan tanda tangan.
-                </p>
-              </button>
+              </div>
 
-              {/* Card 3: Batch Surat Keterangan Legalitas */}
-              {canManage('kta') && (
-                <button
-                  onClick={() => exportToSuratLegalitas()}
-                  className="p-5 rounded-2xl bg-gradient-to-br from-purple-950/40 to-purple-900/10 border border-gray-200 hover:border-amber-500/30 text-left hover:bg-amber-950/20 group transition-all duration-300 cursor-pointer"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-amber-900/30 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-4 group-hover:scale-110 transition-transform">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">Surat Legalitas (SKL)</h4>
-                  <p className="text-[10px] text-gray-500/80 mt-2 font-light leading-normal">
-                    Cetak Surat Keterangan Legalitas resmi ukuran A4 lengkap dengan Kop Surat Kwarcab, barcode QR verifikasi real-time, dan stempel digital.
-                  </p>
-                </button>
-              )}
+              {/* Bagian Data Lengkap Baris-per-Baris */}
+              <div className="pt-4 border-t border-gray-200">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="w-2.5 h-2.5 rounded-full bg-gray-400"></span>
+                  <h4 className="text-xs font-black text-gray-700 uppercase tracking-wider">
+                    Data Mentah Anggota (Daftar Nama Per Baris)
+                  </h4>
+                </div>
+                <div className="grid md:grid-cols-3 gap-3.5">
+                  {/* Card 1: Excel CSV */}
+                  <button
+                    onClick={exportToExcel}
+                    className="p-4 rounded-xl bg-white border border-gray-200 hover:border-gray-400 text-left hover:bg-gray-50 group transition-all cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-gray-700 mb-2.5 group-hover:scale-105 transition-transform">
+                      <Download className="w-4 h-4" />
+                    </div>
+                    <h5 className="text-xs font-bold text-gray-900 uppercase">Daftar Anggota (CSV)</h5>
+                    <p className="text-[10px] text-gray-500 mt-1 leading-normal">
+                      Ekspor seluruh baris data anggota (Nama, TTL, Alamat, Pangkalan, Saka) ke CSV.
+                    </p>
+                  </button>
 
+                  {/* Card 2: PDF Raw */}
+                  <button
+                    onClick={exportToPDF}
+                    className="p-4 rounded-xl bg-white border border-gray-200 hover:border-gray-400 text-left hover:bg-gray-50 group transition-all cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-gray-700 mb-2.5 group-hover:scale-105 transition-transform">
+                      <Printer className="w-4 h-4" />
+                    </div>
+                    <h5 className="text-xs font-bold text-gray-900 uppercase">Daftar Anggota (PDF)</h5>
+                    <p className="text-[10px] text-gray-500 mt-1 leading-normal">
+                      Cetak tabel daftar anggota lengkap (baris per nama) dalam lembar kerja A4 Landscape.
+                    </p>
+                  </button>
+
+                  {/* Card 3: Batch Surat Keterangan Legalitas */}
+                  {canManage('kta') && (
+                    <button
+                      onClick={() => exportToSuratLegalitas()}
+                      className="p-4 rounded-xl bg-white border border-gray-200 hover:border-amber-400 text-left hover:bg-amber-50/30 group transition-all cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <h5 className="text-xs font-bold text-gray-900 uppercase">Surat Legalitas (SKL)</h5>
+                      <p className="text-[10px] text-gray-500 mt-1 leading-normal">
+                        Cetak Surat Keterangan Legalitas resmi per anggota dengan QR Code verifikasi.
+                      </p>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="mt-6 text-center">
