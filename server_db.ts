@@ -619,6 +619,44 @@ export class DatabaseSim {
   // mode 'bootstrap': DB Supabase kosong total (belum ada user) => pakai data default lokal lalu di-seed.
   // Selain itu SELALU ikuti isi Supabase apa adanya (termasuk tabel kosong), supaya data yang
   // sudah dihapus tidak "hidup lagi" dari data default.
+  private async fetchAllTableRows(table: string): Promise<any[]> {
+    if (!supabase) return [];
+    const PAGE_SIZE = 1000;
+    const allRows: any[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(`${table}: ${error.message}`);
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+    return allRows;
+  }
+
+  private async fetchAllTableIds(table: string): Promise<string[]> {
+    if (!supabase) return [];
+    const PAGE_SIZE = 1000;
+    const allIds: string[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('id')
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(`${table} select ids: ${error.message}`);
+      if (!data || data.length === 0) break;
+      allIds.push(...data.map((r: any) => r.id));
+      if (data.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+    return allIds;
+  }
+
   private async pullFromSupabase(
     mode: 'bootstrap' | 'refresh' = 'bootstrap',
     tables: ArrayTableName[] = ARRAY_TABLES,
@@ -629,7 +667,7 @@ export class DatabaseSim {
 
     const remote = {} as Record<ArrayTableName, any[]>;
     const [results, ktaResult] = await Promise.all([
-      Promise.all(tables.map(table => supabase!.from(table).select('*'))),
+      Promise.all(tables.map(table => this.fetchAllTableRows(table))),
       includeKta
         ? supabase.from('kta_config')
             .select('nama_ketua,tanda_tangan_url,stempel_url')
@@ -638,9 +676,7 @@ export class DatabaseSim {
         : Promise.resolve(null)
     ]);
     tables.forEach((table, i) => {
-      const { data, error } = results[i];
-      if (error) throw new Error(`${table}: ${error.message}`);
-      remote[table] = data || [];
+      remote[table] = results[i] || [];
     });
 
     const freshDb = mode === 'bootstrap' && tables.includes('users') && remote.users.length === 0;
@@ -883,31 +919,36 @@ export class DatabaseSim {
       });
     };
 
-    let currentRows = sanitizeRows(initialRows, missingSet);
-    let maxRetries = 10;
+    // Pecah ke dalam chunk/batch (500 baris per request) agar aman dari statement timeout & payload limits
+    const CHUNK_SIZE = 500;
+    for (let c = 0; c < initialRows.length; c += CHUNK_SIZE) {
+      const chunk = initialRows.slice(c, c + CHUNK_SIZE);
+      let currentRows = sanitizeRows(chunk, missingSet);
+      let maxRetries = 10;
 
-    while (maxRetries > 0) {
-      const { error } = await supabase.from(table).upsert(currentRows, { onConflict: 'id' });
-      if (!error) {
-        return;
-      }
+      while (maxRetries > 0) {
+        const { error } = await supabase.from(table).upsert(currentRows, { onConflict: 'id' });
+        if (!error) {
+          break;
+        }
 
-      // Deteksi error jika ada kolom yang belum ada di schema Supabase:
-      // Contoh: "Could not find the 'sosmed' column of 'kwartir_ranting' in the schema cache"
-      // Contoh: "column \"sosmed\" of relation \"kwartir_ranting\" does not exist"
-      const msg = error.message || '';
-      const match = msg.match(/Could not find the ['"]?([a-zA-Z0-9_]+)['"]? column/i)
-        || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? of relation/i)
-        || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? does not exist/i);
+        // Deteksi error jika ada kolom yang belum ada di schema Supabase:
+        // Contoh: "Could not find the 'sosmed' column of 'kwartir_ranting' in the schema cache"
+        // Contoh: "column \"sosmed\" of relation \"kwartir_ranting\" does not exist"
+        const msg = error.message || '';
+        const match = msg.match(/Could not find the ['"]?([a-zA-Z0-9_]+)['"]? column/i)
+          || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? of relation/i)
+          || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? does not exist/i);
 
-      if (match && match[1]) {
-        const missingCol = match[1];
-        console.warn(`[Database] Kolom '${missingCol}' belum ada di schema tabel Supabase '${table}'. Menyimpan tanpa kolom '${missingCol}' agar perubahan data tetap berhasil.`);
-        missingSet.add(missingCol);
-        currentRows = sanitizeRows(currentRows, missingSet);
-        maxRetries--;
-      } else {
-        throw new Error(`${table} upsert: ${error.message}`);
+        if (match && match[1]) {
+          const missingCol = match[1];
+          console.warn(`[Database] Kolom '${missingCol}' belum ada di schema tabel Supabase '${table}'. Menyimpan tanpa kolom '${missingCol}' agar perubahan data tetap berhasil.`);
+          missingSet.add(missingCol);
+          currentRows = sanitizeRows(currentRows, missingSet);
+          maxRetries--;
+        } else {
+          throw new Error(`${table} upsert: ${error.message}`);
+        }
       }
     }
   }
@@ -954,19 +995,21 @@ export class DatabaseSim {
     // Fase 2: hapus baris di Supabase yang sudah tidak ada di state lokal (hanya untuk tabel yang berubah).
     const deleteTables = DELETE_ORDER.filter(t => dirty.includes(t));
     const remoteIds = await Promise.all(deleteTables.map(async table => {
-      const { data, error } = await supabase.from(table).select('id');
-      return { table, data, error };
+      const ids = await this.fetchAllTableIds(table);
+      return { table, ids };
     }));
-    for (const { table, data: remoteRows, error } of remoteIds) {
+    for (const { table, ids: remoteRows } of remoteIds) {
       try {
-        if (error) throw new Error(`${table} select ids: ${error.message}`);
         const localIds = new Set((this.state[table] as any[]).map(row => row.id));
         const staleIds = (remoteRows || [])
-          .map((row: any) => row.id)
           .filter((id: string) => !localIds.has(id));
         if (staleIds.length > 0) {
-          const { error: deleteError } = await supabase.from(table).delete().in('id', staleIds);
-          if (deleteError) throw new Error(`${table} delete stale: ${deleteError.message}`);
+          const DEL_CHUNK = 100;
+          for (let i = 0; i < staleIds.length; i += DEL_CHUNK) {
+            const chunk = staleIds.slice(i, i + DEL_CHUNK);
+            const { error: deleteError } = await supabase.from(table).delete().in('id', chunk);
+            if (deleteError) throw new Error(`${table} delete stale: ${deleteError.message}`);
+          }
         }
       } catch (e: any) {
         failed.add(table);
@@ -1073,7 +1116,13 @@ export class DatabaseSim {
   // Anggota CRUD
   public getAnggota(): Anggota[] { return this.state.anggota; }
   public addAnggota(a: Anggota): void { this.state.anggota.push(a); this.save(); }
-  public addAnggotaBatch(list: Anggota[]): void { if (list.length === 0) return; this.state.anggota.push(...list); this.save(); }
+  public addAnggotaBatch(list: Anggota[]): void {
+    if (list.length === 0) return;
+    for (let i = 0; i < list.length; i++) {
+      this.state.anggota.push(list[i]);
+    }
+    this.save();
+  }
   public updateAnggota(id: string, updates: Partial<Anggota>): void {
     this.state.anggota = this.state.anggota.map(a => a.id === id ? { ...a, ...updates } : a);
     this.save();

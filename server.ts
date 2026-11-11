@@ -1089,7 +1089,7 @@ app.post('/api/admin/anggota', authenticate, authorizeWithKwarcabPermission(['kw
 });
 
 // Impor anggota dari Excel (baris sudah dibaca di browser). dry_run=true hanya memeriksa, tidak menyimpan.
-const IMPORT_MAX_ROWS = 1000;
+const IMPORT_MAX_ROWS = 20000;
 const normWilayah = (v: unknown) => normNama(v).replace(/\b(kwarran|kwartir ranting|kecamatan|kec|gudep|gugus depan)\b/g, ' ').replace(/\s+/g, ' ').trim();
 const parseTanggalImport = (raw: unknown): string | null => {
   const v = String(raw ?? '').trim();
@@ -1104,7 +1104,7 @@ const parseTanggalImport = (raw: unknown): string | null => {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
 
-app.post('/api/admin/anggota/import', authenticate, authorizeWithKwarcabPermission(['kwarran', 'gudep'], 'anggota'), (req: AuthRequest, res: Response) => {
+app.post('/api/admin/anggota/import', authenticate, authorizeWithKwarcabPermission(['kwarran', 'gudep'], 'anggota'), async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const rows = req.body?.rows;
   const dryRun = req.body?.dry_run === true;
@@ -1113,7 +1113,7 @@ app.post('/api/admin/anggota/import', authenticate, authorizeWithKwarcabPermissi
     return;
   }
   if (rows.length > IMPORT_MAX_ROWS) {
-    res.status(400).json({ error: `Maksimal ${IMPORT_MAX_ROWS} baris per impor. File Anda berisi ${rows.length} baris, pecah menjadi beberapa file.` });
+    res.status(400).json({ error: `Maksimal ${IMPORT_MAX_ROWS.toLocaleString('id-ID')} baris per impor. File Anda berisi ${rows.length.toLocaleString('id-ID')} baris, pecah menjadi beberapa file.` });
     return;
   }
 
@@ -1225,7 +1225,26 @@ app.post('/api/admin/anggota/import', authenticate, authorizeWithKwarcabPermissi
     });
   });
 
-  if (!dryRun) db.addAnggotaBatch(toAdd);
+  if (!dryRun) {
+    db.addAnggotaBatch(toAdd);
+    // Sinkronkan ke Supabase sekarang juga dan tunggu sampai selesai sebelum kirim respon
+    try {
+      const syncErrors = await db.syncNow();
+      if (syncErrors.length > 0) {
+        res.status(500).json({
+          error: 'Sebagian data gagal tersimpan ke Supabase: ' + syncErrors.join(', ')
+        });
+        return;
+      }
+    } catch (e: any) {
+      console.error('[Import Anggota] syncNow error:', e);
+      res.status(500).json({
+        error: 'Gagal sinkronisasi ke database Supabase: ' + (e?.message || e)
+      });
+      return;
+    }
+  }
+
   res.json({
     dry_run: dryRun,
     total: rows.length,

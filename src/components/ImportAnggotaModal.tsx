@@ -21,7 +21,8 @@ interface ImportResponse { dry_run: boolean; total: number; berhasil: number; du
 type ColKey = string;
 interface Col { key: ColKey; header: string; width: number; wajib?: boolean }
 
-const MAX_ROWS = 1000;
+const MAX_ROWS = 20000;
+const TEMPLATE_VALIDATION_ROWS = 2500;
 const SHEET = 'Data Anggota';
 
 /** Kolom template mengikuti peran: Kwarcab pilih Kwarran + Gudep, Kwarran hanya Gudep, Gudep tidak keduanya. */
@@ -148,7 +149,7 @@ export default function ImportAnggotaModal({ user, token, allKwarran, gudepList,
       const setDV = (key: ColKey, make: (row: number) => DV) => {
         if (!has(key)) return;
         const L = colLetter(key);
-        for (let r = 2; r <= MAX_ROWS + 1; r++) ws.getCell(`${L}${r}`).dataValidation = { allowBlank: true, showErrorMessage: true, errorStyle: 'stop', showInputMessage: true, ...make(r) } as any;
+        for (let r = 2; r <= TEMPLATE_VALIDATION_ROWS + 1; r++) ws.getCell(`${L}${r}`).dataValidation = { allowBlank: true, showErrorMessage: true, errorStyle: 'stop', showInputMessage: true, ...make(r) } as any;
       };
       const listDV = (formula: string, errorTitle: string, error: string, prompt?: string) => (_r: number): DV =>
         ({ type: 'list', formulae: [formula], errorTitle, error, ...(prompt ? { promptTitle: errorTitle, prompt } : {}) });
@@ -185,7 +186,7 @@ export default function ImportAnggotaModal({ user, token, allKwarran, gudepList,
       const lines: [string, string][] = [
         ['PETUNJUK PENGISIAN', ''],
         ['', ''],
-        ['Cara pakai', `Isi sheet "${SHEET}" mulai baris 2 (maksimal ${MAX_ROWS} baris), simpan sebagai .xlsx, lalu unggah lewat tombol "Impor Excel" di menu Anggota. Jangan ubah judul kolom di baris 1.`],
+        ['Cara pakai', `Isi sheet "${SHEET}" mulai baris 2 (maksimal ${MAX_ROWS.toLocaleString('id-ID')} baris), simpan sebagai .xlsx, lalu unggah lewat tombol "Impor Excel" di menu Anggota. Jangan ubah judul kolom di baris 1.`],
         ['Kolom bertanda *', 'Wajib diisi.'],
         ['Jenis Kelamin *', 'Laki-laki atau Perempuan (L / P juga diterima).'],
         ['Tanggal Lahir *', 'Format 23/05/2012 atau 2012-05-23. Tidak boleh di masa depan.'],
@@ -282,7 +283,7 @@ export default function ImportAnggotaModal({ user, token, allKwarran, gudepList,
         if (any) parsed.push(obj);
       });
       if (parsed.length === 0) throw new Error('Tidak ada data anggota di file. Isi data mulai baris 2.');
-      if (parsed.length > MAX_ROWS) throw new Error(`Maksimal ${MAX_ROWS} baris per impor (file berisi ${parsed.length}). Pecah menjadi beberapa file.`);
+      if (parsed.length > MAX_ROWS) throw new Error(`Maksimal ${MAX_ROWS.toLocaleString('id-ID')} baris per impor (file berisi ${parsed.length.toLocaleString('id-ID')}). Pecah menjadi beberapa file.`);
 
       setRows(parsed);
       setPreview(await postImport(parsed, true));
