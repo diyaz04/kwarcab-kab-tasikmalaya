@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Trophy, Megaphone, FileDown, X, ArrowRight, ChevronDown } from 'lucide-react';
+import { Trophy, Megaphone, FileDown, FileText, X, ArrowRight, ChevronDown } from 'lucide-react';
 import type { Lt3Data, Lt3Jenis } from '../types';
-import { bannerStatus, buildKlasemenKwarran, fmtNilai, MEDALI_EMOJI, MEDALI_LABEL, TANPA_KWARRAN, KELOMPOK_LIST, KELOMPOK_LABEL, juaraLomba } from '../utils/lt3';
+import { bannerStatus, buildKlasemenKwarran, fmtNilai, MEDALI_EMOJI, MEDALI_LABEL, TANPA_KWARRAN, KELOMPOK_LIST, KELOMPOK_LABEL, juaraLomba, beritaAcaraLomba } from '../utils/lt3';
 
 const fmtTanggal = (iso: string) => {
   const d = new Date(iso + 'T00:00:00');
@@ -18,6 +18,7 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
   const [jenis, setJenis] = useState<Lt3Jenis>('putra');
   const [lombaId, setLombaId] = useState<string | null>(null); // null = klasemen medali
   const [terbuka, setTerbuka] = useState<string | null>(null); // Kwarran yang detailnya dibuka
+  const [beritaAcara, setBeritaAcara] = useState<{ url: string; judul: string } | null>(null); // berita acara juri yang sedang dilihat
 
   const lombaAktif = lombaId && lt3.lomba.some(l => l.id === lombaId) ? lombaId : null;
   const rows = buildKlasemenKwarran(lt3, jenis, lombaAktif);
@@ -95,6 +96,7 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
                         <div className="grid sm:grid-cols-2 gap-3">
                           {(['putra', 'putri'] as Lt3Jenis[]).map(j => {
                             const juara = juaraLomba(lt3, j, l.id);
+                            const urlBA = beritaAcaraLomba(lt3, j, l.id);
                             return (
                               <div key={j}>
                                 <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">Regu {j === 'putra' ? 'Putra' : 'Putri'}</div>
@@ -107,11 +109,20 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
                                         <span className="text-xl leading-none mt-0.5" title={MEDALI_LABEL[x.medali]}>{MEDALI_EMOJI[x.medali]}</span>
                                         <span className="min-w-0 text-xs">
                                           <span className="block font-bold text-gray-900">Juara {x.peringkat} · {x.regu.kwarran ? `Kwarran ${x.regu.kwarran}` : x.regu.nama}</span>
-                                          <span className="block text-gray-500">{x.regu.nama}{x.regu.asal ? ` · ${x.regu.asal}` : ''} · nilai {fmtNilai(x.nilai)}</span>
+                                          <span className="block text-gray-500">{x.regu.nama}{x.regu.asal ? ` · ${x.regu.asal}` : ''}{x.nilai !== null ? ` · nilai ${fmtNilai(x.nilai)}` : ''}</span>
                                         </span>
                                       </li>
                                     ))}
                                   </ul>
+                                )}
+                                {urlBA && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setBeritaAcara({ url: urlBA, judul: `${l.nama} · Regu ${j === 'putra' ? 'Putra' : 'Putri'}` })}
+                                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-green-300 bg-green-50 hover:bg-green-100 text-green-800 text-[11px] font-bold transition"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" /> Lihat Berita Acara Juri
+                                  </button>
                                 )}
                               </div>
                             );
@@ -185,7 +196,7 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
                     </>
                   ) : (
                     <>
-                      <th className="py-3 px-4 text-center">Nilai Terbaik</th>
+                      <th className="py-3 px-4 text-center">Nilai</th>
                       <th className="py-3 px-4 text-center">Medali</th>
                       <th className="py-3 px-4 text-center">Poin</th>
                     </>
@@ -230,7 +241,7 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
                           <>
                             <td className="py-3 px-4 text-center font-extrabold text-green-800 text-sm">{fmtNilai(r.skor)}</td>
                             <td className="py-3 px-4 text-center text-base">{r.medali ? <span title={MEDALI_LABEL[r.medali]}>{MEDALI_EMOJI[r.medali]}</span> : <span className="text-gray-300 text-xs">-</span>}</td>
-                            <td className="py-3 px-4 text-center text-gray-600">{r.medali && r.skor !== null ? fmtNilai(lt3.poin[lt3.lomba.find(l => l.id === lombaAktif)?.kelompok || 'utama'][r.medali]) : '-'}</td>
+                            <td className="py-3 px-4 text-center text-gray-600">{r.medali ? fmtNilai(lt3.poin[lt3.lomba.find(l => l.id === lombaAktif)?.kelompok || 'utama'][r.medali]) : '-'}</td>
                           </>
                         )}
                       </tr>
@@ -312,7 +323,45 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
           Klik Kwarran untuk melihat detail medali regunya. Medali dihitung per mata lomba (peringkat 1, 2, 3 = emas, perak, perunggu); poin tiap medali berbeda untuk Lomba Utama, Penunjang, dan Tambahan. Klasemen diurutkan dari total poin. Klasemen bersifat sementara dan dapat berubah sampai pengumuman resmi panitia.
         </p>
       </section>
+
+      {beritaAcara && <BeritaAcaraModal url={beritaAcara.url} judul={beritaAcara.judul} onClose={() => setBeritaAcara(null)} />}
     </div>
+  );
+}
+
+/** Lightbox gambar berita acara juri satu mata lomba. */
+function BeritaAcaraModal({ url, judul, onClose }: { url: string; judul: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Berita acara juri ${judul}`}>
+      <div className="relative w-full max-w-3xl max-h-[94vh] flex flex-col bg-white rounded-2xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Berita Acara Juri</p>
+            <p className="text-sm font-extrabold text-green-900 truncate">{judul}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="w-9 h-9 flex-shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="overflow-auto bg-gray-100 min-h-0">
+          <img src={url} alt={`Berita acara juri ${judul}`} className="w-full h-auto block" />
+        </div>
+        <div className="px-4 py-3 border-t border-gray-100 flex justify-end">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-bold text-green-800 hover:underline">
+            Buka gambar penuh ↗
+          </a>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 

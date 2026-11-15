@@ -2054,15 +2054,25 @@ const sanitizeLt3 = (raw: any) => {
     const kw = db.getKwarran().find(k => k.nama_kecamatan.toLowerCase() === lt3Str(r?.kwarran, 80).replace(/^kwarran\s+/i, '').toLowerCase());
     regu.push({ id, nama, kwarran: kw ? kw.nama_kecamatan : '', asal: lt3Str(r?.asal, 120), jenis: r?.jenis === 'putri' ? 'putri' : 'putra' });
   });
-  const nilai: Record<string, Record<string, number>> = {};
+  // Hasil kejuaraan: juara 1-3 per mata lomba per jenis regu (regu harus ada di daftar & sesuai jenisnya) + gambar berita acara juri.
+  const jenisRegu = new Map(regu.map(r => [r.id, r.jenis] as const));
+  const hasil: Record<string, Record<string, { juara: { reguId: string; nilai: number | null }[]; beritaAcara: string }>> = {};
   lombaIds.forEach(lid => {
-    const src = raw?.nilai?.[lid];
-    if (!src || typeof src !== 'object') return;
-    reguIds.forEach(rid => {
-      const n = Number(src[rid]);
-      if (src[rid] !== '' && src[rid] !== null && src[rid] !== undefined && Number.isFinite(n) && n >= 0 && n <= 100000) {
-        (nilai[lid] ||= {})[rid] = Math.round(n * 100) / 100;
-      }
+    (['putra', 'putri'] as const).forEach(j => {
+      const src = raw?.hasil?.[lid]?.[j];
+      if (!src || typeof src !== 'object') return;
+      const dipakai = new Set<string>();
+      const juara = [0, 1, 2].map(i => {
+        const s = Array.isArray(src.juara) ? src.juara[i] : null;
+        const rid = lt3Str(s?.reguId, 40);
+        if (!rid || jenisRegu.get(rid) !== j || dipakai.has(rid)) return { reguId: '', nilai: null as number | null };
+        dipakai.add(rid);
+        const n = Number(s?.nilai);
+        const valid = s?.nilai !== '' && s?.nilai !== null && s?.nilai !== undefined && Number.isFinite(n) && n >= 0 && n <= 100000;
+        return { reguId: rid, nilai: valid ? Math.round(n * 100) / 100 : null };
+      });
+      const beritaAcara = lt3Url(src.beritaAcara);
+      if (juara.some(x => x.reguId) || beritaAcara) (hasil[lid] ||= {})[j] = { juara, beritaAcara };
     });
   });
   const poinAwal: Record<string, Record<string, number>> = { utama: { emas: 10, perak: 6, perunggu: 3 }, penunjang: { emas: 6, perak: 4, perunggu: 2 }, tambahan: { emas: 3, perak: 2, perunggu: 1 } };
@@ -2084,7 +2094,8 @@ const sanitizeLt3 = (raw: any) => {
     juknis: { url: lt3Url(raw?.juknis?.url), nama: lt3Str(raw?.juknis?.nama, 120) },
     lomba,
     regu,
-    nilai
+    hasil,
+    nilai: {} as Record<string, Record<string, number>> // format lama sudah dimigrasi ke `hasil`
   };
 };
 

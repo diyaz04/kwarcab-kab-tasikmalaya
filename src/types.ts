@@ -181,6 +181,10 @@ export interface Lt3PoinMedali { emas: number; perak: number; perunggu: number }
 export type Lt3Poin = Record<Lt3Kelompok, Lt3PoinMedali>;
 /** kwarran = nama Kwartir Ranting yang diwakili regu; asal = pangkalan/sekolah (opsional). */
 export interface Lt3Regu { id: string; nama: string; kwarran: string; asal: string; jenis: Lt3Jenis }
+/** Satu posisi juara: regu terpilih dari daftar regu + jumlah nilainya. reguId kosong = belum diisi. */
+export interface Lt3Juara { reguId: string; nilai: number | null }
+/** Hasil satu mata lomba untuk satu jenis regu (putra/putri): juara 1-3 (urut) + gambar berita acara juri. */
+export interface Lt3HasilJenis { juara: Lt3Juara[]; beritaAcara: string }
 export interface Lt3Data {
   /** Menu "Info LT III" tampil di landing page atau tidak. */
   aktif: boolean;
@@ -193,7 +197,9 @@ export interface Lt3Data {
   poin: Lt3Poin;
   lomba: Lt3Lomba[];
   regu: Lt3Regu[];
-  /** nilai[lombaId][reguId] */
+  /** hasil[lombaId][jenis] = juara 1-3 + berita acara juri. */
+  hasil: Record<string, Partial<Record<Lt3Jenis, Lt3HasilJenis>>>;
+  /** Format lama (nilai per regu); hanya dibaca untuk migrasi otomatis ke `hasil`. */
   nilai: Record<string, Record<string, number>>;
 }
 

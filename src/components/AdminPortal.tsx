@@ -6126,6 +6126,7 @@ export default function AdminPortal({
               allKwarran={allKwarran}
               onSaved={onRefreshData}
               onUploadImage={(e, setUrl) => handleBase64Upload(e, setUrl, { maxDimension: 1100, quality: 0.8, filenamePrefix: 'lt3_', successMessage: 'Banner berhasil diunggah. Klik Simpan untuk menerapkan.' })}
+              onUploadBeritaAcara={(e, setUrl) => handleBase64Upload(e, setUrl, { maxDimension: 1800, quality: 0.85, filenamePrefix: 'lt3_ba_', successMessage: 'Berita acara berhasil diunggah. Klik Simpan untuk menerapkan.' })}
             />
           )}
 

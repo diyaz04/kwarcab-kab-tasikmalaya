@@ -1,4 +1,4 @@
-import type { Lt3Data, Lt3Jenis, Lt3Regu, Lt3Kelompok, Lt3Poin } from '../types';
+import type { Lt3Data, Lt3Jenis, Lt3Regu, Lt3Kelompok, Lt3Poin, Lt3HasilJenis } from '../types';
 
 export const KELOMPOK_LIST: Lt3Kelompok[] = ['utama', 'penunjang', 'tambahan'];
 export const KELOMPOK_LABEL: Record<Lt3Kelompok, string> = { utama: 'Lomba Utama', penunjang: 'Lomba Penunjang', tambahan: 'Lomba Tambahan' };
@@ -19,8 +19,46 @@ export const emptyLt3 = (): Lt3Data => ({
   juknis: { url: '', nama: '' },
   lomba: [],
   regu: [],
+  hasil: {},
   nilai: {}
 });
+
+export const JENIS_LIST: Lt3Jenis[] = ['putra', 'putri'];
+export const JUMLAH_JUARA = 3;
+export const emptyHasilJenis = (): Lt3HasilJenis => ({
+  juara: Array.from({ length: JUMLAH_JUARA }, () => ({ reguId: '', nilai: null })),
+  beritaAcara: ''
+});
+
+const normalizeHasilJenis = (raw: any): Lt3HasilJenis => {
+  const base = emptyHasilJenis();
+  if (!raw || typeof raw !== 'object') return base;
+  const juara = base.juara.map((_, i) => {
+    const s = Array.isArray(raw.juara) ? raw.juara[i] : null;
+    const n = s?.nilai === '' || s?.nilai === null || s?.nilai === undefined ? NaN : Number(s.nilai);
+    return { reguId: typeof s?.reguId === 'string' ? s.reguId : '', nilai: Number.isFinite(n) ? n : null };
+  });
+  return { juara, beritaAcara: typeof raw.beritaAcara === 'string' ? raw.beritaAcara : '' };
+};
+
+/** Data lama (nilai per regu) -> juara 1-3 per jenis: tiga nilai tertinggi. Dipakai sekali saat memuat data lama. */
+const hasilDariNilaiLama = (regu: Lt3Regu[], nilai: Record<string, number> | undefined): Partial<Record<Lt3Jenis, Lt3HasilJenis>> | undefined => {
+  if (!nilai || typeof nilai !== 'object') return undefined;
+  const out: Partial<Record<Lt3Jenis, Lt3HasilJenis>> = {};
+  JENIS_LIST.forEach(j => {
+    const top = regu
+      .filter(r => r.jenis === j)
+      .map(r => ({ id: r.id, v: nilai[r.id] }))
+      .filter((x): x is { id: string; v: number } => typeof x.v === 'number')
+      .sort((a, b) => b.v - a.v)
+      .slice(0, JUMLAH_JUARA);
+    if (top.length === 0) return;
+    const h = emptyHasilJenis();
+    top.forEach((x, i) => { h.juara[i] = { reguId: x.id, nilai: x.v }; });
+    out[j] = h;
+  });
+  return Object.keys(out).length > 0 ? out : undefined;
+};
 
 const normalizePoin = (raw: Partial<Lt3Poin> | undefined): Lt3Poin => {
   const base = defaultPoin();
@@ -37,17 +75,37 @@ const normalizePoin = (raw: Partial<Lt3Poin> | undefined): Lt3Poin => {
 export const normalizeLt3 = (raw: Partial<Lt3Data> | null | undefined): Lt3Data => {
   const base = emptyLt3();
   if (!raw || typeof raw !== 'object') return base;
+  const lomba = Array.isArray(raw.lomba) ? raw.lomba.map(l => ({ ...l, kelompok: KELOMPOK_LIST.includes(l?.kelompok as Lt3Kelompok) ? l.kelompok : 'utama' })) : [];
+  const regu = Array.isArray(raw.regu) ? raw.regu : [];
+  const nilaiLama = raw.nilai && typeof raw.nilai === 'object' ? raw.nilai : {};
+  const hasilRaw = raw.hasil && typeof raw.hasil === 'object' ? raw.hasil : {};
+  const hasil: Lt3Data['hasil'] = {};
+  lomba.forEach(l => {
+    const src = hasilRaw[l.id];
+    if (src && typeof src === 'object') {
+      const per: Partial<Record<Lt3Jenis, Lt3HasilJenis>> = {};
+      JENIS_LIST.forEach(j => { if (src[j]) per[j] = normalizeHasilJenis(src[j]); });
+      hasil[l.id] = per;
+    } else {
+      const lama = hasilDariNilaiLama(regu, nilaiLama[l.id]);
+      if (lama) hasil[l.id] = lama;
+    }
+  });
   return {
     ...base,
     ...raw,
     banner: { ...base.banner, ...(raw.banner || {}) },
     juknis: { ...base.juknis, ...(raw.juknis || {}) },
     poin: normalizePoin(raw.poin),
-    lomba: Array.isArray(raw.lomba) ? raw.lomba.map(l => ({ ...l, kelompok: KELOMPOK_LIST.includes(l?.kelompok as Lt3Kelompok) ? l.kelompok : 'utama' })) : [],
-    regu: Array.isArray(raw.regu) ? raw.regu : [],
-    nilai: raw.nilai && typeof raw.nilai === 'object' ? raw.nilai : {}
+    lomba,
+    regu,
+    hasil,
+    nilai: nilaiLama
   };
 };
+
+/** Gambar berita acara juri satu mata lomba untuk satu jenis regu ('' bila belum diunggah). */
+export const beritaAcaraLomba = (lt3: Lt3Data, jenis: Lt3Jenis, lombaId: string): string => lt3.hasil?.[lombaId]?.[jenis]?.beritaAcara || '';
 
 export const todayIso = (): string => {
   const d = new Date();
@@ -72,7 +130,7 @@ export const medaliDariPeringkat = (p: number): Medali | null => (p === 1 ? 'ema
 
 export const TANPA_KWARRAN = 'Tanpa Kwarran';
 
-export interface HasilLomba { nilai: number; peringkat: number; medali: Medali | null; poin: number }
+export interface HasilLomba { nilai: number | null; peringkat: number; medali: Medali | null; poin: number }
 export interface ReguHasil {
   regu: Lt3Regu;
   /** hasil per mata lomba (undefined = belum dinilai) */
@@ -92,37 +150,36 @@ export interface KwarranKlasemen {
   totalNilai: number;
   /** tampilan per lomba: nilai terbaik regu Kwarran ini di lomba tsb. */
   skor: number | null;
+  /** tampilan per lomba: peringkat terbaik regu Kwarran ini di lomba tsb. (null = belum ada juara) */
+  peringkatLomba: number | null;
   medali: Medali | null;
   regu: ReguHasil[];
 }
 
-/** Peringkat tiap regu pada tiap mata lomba (nilai sama = peringkat sama: 1, 1, 3, ...). Medali untuk peringkat 1-3. */
+/** Hasil tiap regu pada tiap mata lomba dari juara 1-3 yang diinput admin (urutan slot = peringkat: emas, perak, perunggu). */
 const hitungHasilRegu = (lt3: Lt3Data, jenis: Lt3Jenis): ReguHasil[] => {
-  const reguJenis = lt3.regu.filter(r => r.jenis === jenis);
-  const hasil: ReguHasil[] = reguJenis.map(regu => ({ regu, perLomba: {}, total: 0, poin: 0 }));
+  const hasil: ReguHasil[] = lt3.regu.filter(r => r.jenis === jenis).map(regu => ({ regu, perLomba: {}, total: 0, poin: 0 }));
+  const byId = new Map(hasil.map(h => [h.regu.id, h] as const));
   lt3.lomba.forEach(l => {
-    const dinilai = hasil
-      .map(h => ({ h, v: lt3.nilai?.[l.id]?.[h.regu.id] }))
-      .filter((x): x is { h: ReguHasil; v: number } => typeof x.v === 'number')
-      .sort((a, b) => b.v - a.v);
-    let prev: number | undefined;
-    let rank = 0;
-    dinilai.forEach((x, idx) => {
-      if (x.v !== prev) { rank = idx + 1; prev = x.v; }
-      const medali = medaliDariPeringkat(rank);
+    const juara = lt3.hasil?.[l.id]?.[jenis]?.juara || [];
+    juara.slice(0, JUMLAH_JUARA).forEach((j, idx) => {
+      const h = j.reguId ? byId.get(j.reguId) : undefined;
+      if (!h || h.perLomba[l.id]) return;
+      const peringkat = idx + 1;
+      const medali = medaliDariPeringkat(peringkat);
       const poin = medali ? (lt3.poin?.[l.kelompok]?.[medali] ?? 0) : 0;
-      x.h.perLomba[l.id] = { nilai: x.v, peringkat: rank, medali, poin };
-      x.h.total += x.v;
-      x.h.poin += poin;
+      h.perLomba[l.id] = { nilai: j.nilai, peringkat, medali, poin };
+      h.total += j.nilai ?? 0;
+      h.poin += poin;
     });
   });
   hasil.forEach(h => { h.total = Math.round(h.total * 100) / 100; });
   return hasil;
 };
 
-export interface JuaraLomba { peringkat: number; medali: Medali; regu: Lt3Regu; nilai: number; poin: number }
+export interface JuaraLomba { peringkat: number; medali: Medali; regu: Lt3Regu; nilai: number | null; poin: number }
 
-/** Juara 1-3 (emas, perak, perunggu) satu mata lomba untuk satu jenis regu. Nilai sama = peringkat sama (semua ikut tampil). */
+/** Juara 1-3 (emas, perak, perunggu) satu mata lomba untuk satu jenis regu, urut sesuai input admin. */
 export const juaraLomba = (lt3: Lt3Data, jenis: Lt3Jenis, lombaId: string): JuaraLomba[] => {
   const out: JuaraLomba[] = [];
   hitungHasilRegu(lt3, jenis).forEach(h => {
@@ -154,16 +211,20 @@ export const buildKlasemenKwarran = (lt3: Lt3Data, jenis: Lt3Jenis, lombaId: str
     });
     let skor: number | null = null;
     let medali: Medali | null = null;
+    let peringkatLomba: number | null = null;
     if (lombaId) {
-      regu.forEach(h => {
+      for (const h of regu) {
         const r = h.perLomba[lombaId];
-        if (r && (skor === null || r.nilai > skor)) { skor = r.nilai; medali = r.medali; }
-      });
+        if (!r) continue;
+        if (peringkatLomba === null || r.peringkat < peringkatLomba || (r.peringkat === peringkatLomba && (r.nilai ?? -1) > (skor ?? -1))) {
+          peringkatLomba = r.peringkat; skor = r.nilai; medali = r.medali;
+        }
+      }
     }
-    return { kwarran, peringkat: 0, emas, perak, perunggu, poin, totalNilai: Math.round(totalNilai * 100) / 100, skor, medali, regu };
+    return { kwarran, peringkat: 0, emas, perak, perunggu, poin, totalNilai: Math.round(totalNilai * 100) / 100, skor, peringkatLomba, medali, regu };
   });
 
-  const kunci = (r: KwarranKlasemen): number[] => (lombaId ? [r.skor ?? -1] : [r.poin, r.emas, r.perak, r.perunggu, r.totalNilai]);
+  const kunci = (r: KwarranKlasemen): number[] => (lombaId ? [r.peringkatLomba === null ? -1 : 100 - r.peringkatLomba, r.skor ?? -1] : [r.poin, r.emas, r.perak, r.perunggu, r.totalNilai]);
   rows.sort((a, b) => {
     const ka = kunci(a), kb = kunci(b);
     for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return kb[i] - ka[i];
@@ -175,7 +236,7 @@ export const buildKlasemenKwarran = (lt3: Lt3Data, jenis: Lt3Jenis, lombaId: str
   return rows.map((r, i) => {
     const k = kunci(r).join('|');
     if (k !== prev) { rank = i + 1; prev = k; }
-    const belumAdaNilai = lombaId ? r.skor === null : r.totalNilai === 0 && r.poin === 0 && r.emas + r.perak + r.perunggu === 0;
+    const belumAdaNilai = lombaId ? r.peringkatLomba === null : r.totalNilai === 0 && r.poin === 0 && r.emas + r.perak + r.perunggu === 0;
     return { ...r, peringkat: belumAdaNilai ? 0 : rank };
   });
 };

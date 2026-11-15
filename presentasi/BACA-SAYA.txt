@@ -1,0 +1,21 @@
+Presentasi Sistem Informasi Kwarcab Kab. Tasikmalaya
+====================================================
+
+Presentasi-Sistem-Informasi-Kwarcab-Tasikmalaya.pptx
+  40 slide, 16:9, lengkap dengan catatan pembicara di tiap slide.
+  Dibuka dengan PowerPoint (tampilan Normal, lalu klik "Notes" untuk melihat catatan).
+
+screenshots/
+  Tangkapan layar website dan panel admin (format PNG, resolusi layar penuh).
+  Awalan nama:
+    pub-  = halaman publik        mob-  = tampilan ponsel
+    adm-  = panel admin Kwarcab   kwr-  = panel akun Kwarran   gdp- = panel akun Gudep
+  PENTING: seluruh data pada gambar adalah DATA CONTOH (fiktif), bukan data anggota asli.
+
+logo/
+  Logo yang dipakai: logo Kwarcab, WOSM, tunas kelapa, plus ilustrasi dan gambar sampul.
+
+Catatan:
+  - Tangkapan layar aplikasi Android belum ada. Tambahkan sendiri di slide 32-33
+    (kosongkan ruang atau tempel gambar di atas kartu fitur).
+  - Folder ini hanya untuk presentasi; tidak perlu ikut di-commit ke Git.

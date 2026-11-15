@@ -1,0 +1,24 @@
+SIMPATI - Presentasi Gabungan Website + Aplikasi Android
+========================================================
+
+SIMPATI-Presentasi-Kwarcab-Tasikmalaya.pptx
+  40 slide, 16:9, dengan catatan pembicara di tiap slide.
+  Presentasi lama (Presentasi-Sistem-Informasi-Kwarcab-Tasikmalaya.pptx) tidak diubah.
+
+Isi: Pembuka -> 01 Gambaran sistem -> 02 Website publik -> 03 Panel admin -> 04 Aplikasi SIMPATI
+     -> 05 Teknologi & keberlanjutan -> Terima kasih.
+
+tampilan-aplikasi/
+  12 gambar tampilan aplikasi SIMPATI (PNG, bingkai ponsel) yang dipakai di slide.
+  PENTING: gambar ini ILUSTRASI yang dibuat mengikuti desain aplikasi (warna, tata letak, data contoh),
+  BUKAN tangkapan layar asli dari ponsel. Seluruh data (nama, angka) adalah data contoh.
+
+Mengganti dengan tangkapan layar asli:
+  1. Pasang aplikasi di ponsel, buka layar yang sama, lalu ambil screenshot.
+  2. Di PowerPoint: klik kanan gambar ponsel -> Ganti Gambar (Change Picture) -> pilih screenshot.
+     (Screenshot ponsel berukuran sekitar 9:19; bingkai ponsel pada ilustrasi bisa dihapus.)
+  3. Slide yang memuat gambar aplikasi: 1, 2, 13, 28-34, 39, 40 dan sampul bagian 03/04.
+
+Catatan:
+  - Screenshot website (data fiktif) tetap memakai folder screenshots/.
+  - Folder ini hanya untuk presentasi; tidak perlu ikut di-commit ke Git.
