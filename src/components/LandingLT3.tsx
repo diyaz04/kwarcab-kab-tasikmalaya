@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Trophy, Megaphone, FileDown, FileText, X, ArrowRight, ChevronDown } from 'lucide-react';
+import { Trophy, Megaphone, FileDown, FileText, X, ArrowRight, ChevronDown, Link2, Check } from 'lucide-react';
 import type { Lt3Data, Lt3Jenis } from '../types';
-import { bannerStatus, buildKlasemenKwarran, fmtNilai, MEDALI_EMOJI, MEDALI_LABEL, TANPA_KWARRAN, KELOMPOK_LIST, KELOMPOK_LABEL, juaraLomba, beritaAcaraLomba } from '../utils/lt3';
+import { lt3Link, bannerStatus, buildKlasemenKwarran, fmtNilai, MEDALI_EMOJI, MEDALI_LABEL, TANPA_KWARRAN, KELOMPOK_LIST, KELOMPOK_LABEL, juaraLomba, beritaAcaraLomba } from '../utils/lt3';
 
 const fmtTanggal = (iso: string) => {
   const d = new Date(iso + 'T00:00:00');
@@ -15,6 +15,12 @@ interface LandingLT3Props { lt3: Lt3Data }
 
 /** Halaman publik "Info LT III": pengumuman, unduh juknis, dan klasemen medali per Kwarran (klik untuk detail medali regu). */
 export default function LandingLT3({ lt3 }: LandingLT3Props) {
+  const [tersalin, setTersalin] = useState(false);
+  const salinLink = async () => {
+    try { await navigator.clipboard.writeText(lt3Link()); } catch { window.prompt('Salin link ini:', lt3Link()); }
+    setTersalin(true);
+    setTimeout(() => setTersalin(false), 2000);
+  };
   const [jenis, setJenis] = useState<Lt3Jenis>('putra');
   const [lombaId, setLombaId] = useState<string | null>(null); // null = klasemen medali
   const [terbuka, setTerbuka] = useState<string | null>(null); // Kwarran yang detailnya dibuka
@@ -37,6 +43,9 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
         </div>
         <h2 className="text-3xl sm:text-5xl font-extrabold text-green-900 font-heading">{lt3.judul}</h2>
         <div className="w-20 h-1 bg-gradient-to-r from-green-500 to-green-700 mx-auto mt-4 rounded-full"></div>
+        <button type="button" onClick={salinLink} className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-green-200 bg-white text-green-800 text-[11px] font-bold hover:bg-green-50 transition">
+          {tersalin ? <><Check className="w-3.5 h-3.5" /> Link tersalin</> : <><Link2 className="w-3.5 h-3.5" /> Salin link halaman ini</>}
+        </button>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6 mb-10">

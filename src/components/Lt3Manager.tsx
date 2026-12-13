@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Trophy, Plus, Trash2, Upload, Save, FileDown } from 'lucide-react';
 import type { Lt3Data, Lt3Jenis, Lt3Kelompok, Lt3HasilJenis, KwartirRanting } from '../types';
-import { normalizeLt3, bannerStatus, KELOMPOK_LIST, KELOMPOK_LABEL, JENIS_LIST, emptyHasilJenis, MEDALI_EMOJI, MEDALI_LABEL, fmtNilai, type Medali } from '../utils/lt3';
+import { lt3Link, normalizeLt3, bannerStatus, KELOMPOK_LIST, KELOMPOK_LABEL, JENIS_LIST, emptyHasilJenis, MEDALI_EMOJI, MEDALI_LABEL, fmtNilai, type Medali } from '../utils/lt3';
 import { notify, confirmDialog } from '../utils/dialog';
 
 interface Lt3ManagerProps {
@@ -183,6 +183,17 @@ export default function Lt3Manager({ token, allKwarran, onUploadImage, onUploadB
           <Save className="w-4 h-4" /> {saving ? 'Menyimpan…' : dirty ? 'Simpan Perubahan' : 'Simpan'}
         </button>
       </div>
+
+      {/* Link langsung */}
+      <section className="bg-green-50 border border-green-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-green-900">Link langsung halaman Info LT III</p>
+          <p className="text-sm font-mono text-green-800 break-all">{lt3Link()}</p>
+          <p className="text-[11px] text-green-700 mt-0.5">Bagikan link ini; pengunjung langsung masuk ke halaman LT III (aktif bila menu dinyalakan di bawah).</p>
+        </div>
+        <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(lt3Link()); notify.success('Link disalin!'); } catch { window.prompt('Salin link ini:', lt3Link()); } }}
+          className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold uppercase tracking-wide flex-shrink-0">Salin link</button>
+      </section>
 
       {/* Pengaturan umum */}
       <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">

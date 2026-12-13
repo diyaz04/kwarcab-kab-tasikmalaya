@@ -16,7 +16,7 @@ import LandingBerita from './components/LandingBerita';
 import LandingKwarranSaka from './components/LandingKwarranSaka';
 import LandingAgenda from './components/LandingAgenda';
 import LandingLT3, { Lt3BannerPopup } from './components/LandingLT3';
-import { normalizeLt3 } from './utils/lt3';
+import { normalizeLt3, isLt3Path, LT3_PATH } from './utils/lt3';
 import LandingMap from './components/LandingMap';
 import LandingKampungPramukaDetail from './components/LandingKampungPramukaDetail';
 import AdminPortal from './components/AdminPortal';
@@ -48,7 +48,8 @@ const ensureArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value : 
 
 export default function App() {
   // Public tabs: home, profil, berita, kwarran, saka, agenda, admin, validasi
-  const [currentTab, setCurrentTab] = useState<string>('home');
+  // Alamat /infoltIII langsung membuka halaman Info LT III
+  const [currentTab, setCurrentTab] = useState<string>(() => (isLt3Path(window.location.pathname) ? 'lt3' : 'home'));
   const [validasiId, setValidasiId] = useState<string>('');
   
   // Theme state
@@ -177,8 +178,8 @@ export default function App() {
         headers: { 'Authorization': `Bearer ${token}` }
       }).then(res => {
         if (res.ok) {
-          // Token valid — restore admin view
-          setCurrentTab('admin');
+          // Token valid — restore admin view (kecuali yang membuka tautan publik Info LT III)
+          if (!isLt3Path(window.location.pathname)) setCurrentTab('admin');
         } else {
           // Token expired or invalid — clear session silently
           localStorage.removeItem('kwarcab_token');
@@ -188,10 +189,22 @@ export default function App() {
         }
       }).catch(() => {
         // Server not reachable — keep user logged in optimistically
-        setCurrentTab('admin');
+        if (!isLt3Path(window.location.pathname)) setCurrentTab('admin');
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sinkronkan alamat browser dengan halaman Info LT III (tombol back/forward ikut bekerja)
+  useEffect(() => {
+    const onLt3Path = isLt3Path(window.location.pathname);
+    if (currentTab === 'lt3' && !onLt3Path) window.history.pushState({}, '', LT3_PATH);
+    else if (currentTab !== 'lt3' && onLt3Path) window.history.pushState({}, '', '/');
+  }, [currentTab]);
+  useEffect(() => {
+    const onPop = () => setCurrentTab(prev => (isLt3Path(window.location.pathname) ? 'lt3' : prev === 'lt3' ? 'home' : prev));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   // Buka berita spesifik jika URL membawa ?berita=<id> (mis. dari link yang dibagikan)
@@ -514,10 +527,20 @@ export default function App() {
         )}
 
         {/* --- PORTAL LANDING: INFO LT III --- */}
-        {currentTab === 'lt3' && lt3Aktif && (
-          <div className="animate-fade-in">
-            <LandingLT3 lt3={lt3Data} />
-          </div>
+        {currentTab === 'lt3' && (
+          profil === null ? (
+            <div className="pt-48 pb-32 text-center text-sm text-gray-400">Memuat Info LT III…</div>
+          ) : lt3Aktif ? (
+            <div className="animate-fade-in">
+              <LandingLT3 lt3={lt3Data} />
+            </div>
+          ) : (
+            <div className="pt-48 pb-32 px-4 text-center">
+              <h2 className="text-2xl font-extrabold text-green-900 font-heading">Info LT III belum tersedia</h2>
+              <p className="text-sm text-gray-500 mt-2">Halaman ini belum diaktifkan oleh panitia. Silakan kembali lagi nanti.</p>
+              <button onClick={() => setCurrentTab('home')} className="mt-6 px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold uppercase tracking-wide">Ke Beranda</button>
+            </div>
+          )
         )}
 
         {/* --- PORTAL LANDING: KAMPUNG PRAMUKA DETAIL --- */}
@@ -657,7 +680,7 @@ export default function App() {
       )}
 
       {/* Popup banner promosi LT III (masa aktif diatur admin) */}
-      {currentTab !== 'admin' && currentTab !== 'validasi' && (
+      {currentTab !== 'admin' && currentTab !== 'validasi' && currentTab !== 'lt3' && (
         <Lt3BannerPopup lt3={profil?.lt3 ? lt3Data : null} onOpenInfo={() => { setSelectedKp(null); setCurrentTab('lt3'); window.scrollTo({ top: 0 }); }} />
       )}
 

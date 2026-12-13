@@ -243,3 +243,8 @@ export const buildKlasemenKwarran = (lt3: Lt3Data, jenis: Lt3Jenis, lombaId: str
 
 export const fmtNilai = (n: number | undefined | null): string =>
   n === undefined || n === null ? '-' : Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
+
+/** Alamat langsung halaman Info LT III (huruf besar/kecil diabaikan saat dibuka). */
+export const LT3_PATH = '/infoltIII';
+export const isLt3Path = (pathname: string): boolean => /^\/(infoltiii|info-lt-iii|infolt3|lt3)\/?$/i.test(pathname);
+export const lt3Link = (): string => (typeof window !== 'undefined' ? window.location.origin : '') + LT3_PATH;
