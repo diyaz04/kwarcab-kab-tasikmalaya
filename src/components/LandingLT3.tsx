@@ -302,7 +302,7 @@ export default function LandingLT3({ lt3 }: LandingLT3Props) {
                                                             <b className="text-gray-900">{fmtNilai(x.nilai)}</b> • Juara {x.peringkat} {x.medali ? <>{MEDALI_EMOJI[x.medali]} <b className="text-green-800">+{fmtNilai(x.poin)}</b></> : ''}
                                                           </>
                                                         ) : (
-                                                          <span className="text-gray-400">belum dinilai</span>
+                                                          <span className="text-gray-400">-</span>
                                                         )}
                                                       </span>
                                                     </div>
